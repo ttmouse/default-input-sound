@@ -4,176 +4,182 @@ import AudioCore
 
 struct MainView: View {
     @StateObject private var viewModel = MainViewModel()
+    private let twitterURL = URL(string: "https://twitter.com/ttmouse")!
 
     var body: some View {
-        VStack(spacing: 0) {
-            // 标题栏
-            headerView
-
-            Divider()
-
-            // 内容区域
-            ScrollView {
-                VStack(spacing: 12) {
-                    // 输入设备列表
-                    deviceSection(
-                        title: "输入设备 (麦克风)",
-                        icon: "mic.fill",
-                        devices: $viewModel.inputDevices
-                    )
-
-                    Divider()
-
-                    // 输出设备列表
-                    deviceSection(
-                        title: "输出设备 (扬声器/耳机)",
-                        icon: "speaker.wave.3.fill",
-                        devices: $viewModel.outputDevices
-                    )
-                }
-                .padding(12)
-            }
-            .frame(maxHeight: 500)
-
-            Divider()
-
-            // 底部控制栏
-            bottomControlView
-        }
-        .frame(width: 320)
-        .fixedSize(horizontal: true, vertical: true)
+        contentStack
+            .padding(18)
+            .frame(minWidth: 340, idealWidth: 400)
+        .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             viewModel.loadDevices()
         }
     }
 
-    // MARK: - 标题栏
+    private var contentStack: some View {
+        VStack(spacing: 16) {
+            virtualDeviceToggle
 
-    private var headerView: some View {
+            deviceSection(
+                title: "输入设备",
+                subtitle: "拖拽重新排序麦克风优先级",
+                icon: "mic.fill",
+                devices: $viewModel.inputDevices
+            )
+
+            deviceSection(
+                title: "输出设备",
+                subtitle: "按优先级锁定扬声器 / 耳机",
+                icon: "speaker.wave.3.fill",
+                devices: $viewModel.outputDevices
+            )
+
+            footerLink
+        }
+    }
+
+    private var virtualDeviceToggle: some View {
         HStack {
-            Image(systemName: "speaker.wave.3.fill")
-                .font(.title3)
-                .foregroundColor(.blue)
-
-            Text("音频设备优先级")
-                .font(.headline)
+            Text("显示虚拟设备")
+                .font(.subheadline.weight(.semibold))
 
             Spacer()
+
+            Toggle("", isOn: showVirtualDevicesBinding)
+                .labelsHidden()
+                .toggleStyle(SwitchToggleStyle(tint: Color.blue))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color(NSColor.controlBackgroundColor))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.white.opacity(0.03))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color.white.opacity(0.04))
+                )
+        )
+    }
+
+    private var footerLink: some View {
+        HStack {
+            Spacer()
+            Link(destination: twitterURL) {
+                HStack(spacing: 6) {
+                    Image(systemName: "link")
+                    Text("@ttmouse")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(0.03))
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.white.opacity(0.04))
+                        )
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.top, 4)
     }
 
     // MARK: - 设备列表区域
 
-    private func deviceSection(title: String, icon: String, devices: Binding<[DeviceItem]>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .foregroundColor(.blue)
-                    .font(.subheadline)
-                Text(title)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-            }
-            .padding(.horizontal, 8)
-
-            DraggableDeviceList(devices: devices, onReorder: {
-                viewModel.autoSaveConfiguration()
-            })
-                .frame(minHeight: 120)
+    private func deviceSection(
+        title: String,
+        subtitle: String,
+        icon: String,
+        devices: Binding<[DeviceItem]>
+    ) -> some View {
+        SettingsCard(
+            title: title,
+            subtitle: subtitle,
+            icon: icon,
+            fullWidthContent: true
+        ) {
+            DraggableDeviceList(
+                devices: devices,
+                onReorder: {
+                    viewModel.autoSaveConfiguration()
+                }
+            )
+            .frame(minHeight: 140)
         }
     }
 
-    // MARK: - 底部控制栏
-
-    private var bottomControlView: some View {
-        HStack {
-            // 虚拟设备显示切换
-            Button(action: {
+    private var showVirtualDevicesBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.showVirtualDevices },
+            set: { newValue in
+                guard newValue != viewModel.showVirtualDevices else { return }
                 viewModel.toggleShowVirtualDevices()
-            }) {
-                Image(systemName: viewModel.showVirtualDevices ? "eye" : "eye.slash")
-                    .foregroundColor(.secondary)
-                    .font(.caption)
             }
-            .buttonStyle(.plain)
-            .help(viewModel.showVirtualDevices ? "隐藏虚拟设备" : "显示虚拟设备")
-
-            Spacer()
-
-            // 开始/停止监听按钮 - 重新设计
-            MonitoringButton(isMonitoring: viewModel.isMonitoring) {
-                viewModel.toggleMonitoring()
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color(NSColor.controlBackgroundColor))
+        )
     }
 }
 
-// MARK: - 自定义监听按钮
+// MARK: - 设置卡片
 
-struct MonitoringButton: View {
-    let isMonitoring: Bool
-    let action: () -> Void
-    @State private var isHovering = false
-    @State private var pulseAnimation = false
+struct SettingsCard<Content: View>: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let fullWidthContent: Bool
+    private let contentBuilder: () -> Content
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: isMonitoring ? "stop.circle.fill" : "play.circle.fill")
-                    .font(.body)
-                Text(isMonitoring ? "停止监听" : "开始监听")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-            }
-            .foregroundColor(.white)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(
-                        LinearGradient(
-                            colors: isMonitoring
-                                ? [Color.red.opacity(0.8), Color.red]
-                                : [Color.green.opacity(0.7), Color.green],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .shadow(color: (isMonitoring ? Color.red : Color.green).opacity(0.3), radius: 6, x: 0, y: 3)
-                    .scaleEffect(isHovering ? 1.05 : 1.0)
-                    .opacity(pulseAnimation && isMonitoring ? 0.8 : 1.0)
-            )
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.2)) {
-                isHovering = hovering
-            }
-        }
-        .onAppear {
-            if isMonitoring {
-                startPulseAnimation()
-            }
-        }
-        .onChange(of: isMonitoring) { _, newValue in
-            if newValue {
-                startPulseAnimation()
-            } else {
-                pulseAnimation = false
-            }
-        }
+    init(
+        title: String,
+        subtitle: String,
+        icon: String,
+        fullWidthContent: Bool = false,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.icon = icon
+        self.fullWidthContent = fullWidthContent
+        self.contentBuilder = content
     }
 
-    private func startPulseAnimation() {
-        withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-            pulseAnimation = true
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white.opacity(0.05))
+                        .frame(width: 32, height: 32)
+
+                    Image(systemName: icon)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.headline)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            contentBuilder()
+                .padding(.horizontal, fullWidthContent ? -18 : 0)
         }
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.white.opacity(0.03))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color.white.opacity(0.04))
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

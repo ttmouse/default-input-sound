@@ -6,10 +6,11 @@ struct DraggableDeviceList: View {
     @State private var draggingItem: DeviceItem?
     @State private var dragOffset: CGSize = .zero
     @State private var hoveredIndex: Int? = nil
+    private let rowHeight: CGFloat = 52
     var onReorder: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 0) {
             if devices.isEmpty {
                 emptyView
             } else {
@@ -18,7 +19,8 @@ struct DraggableDeviceList: View {
                         device: device,
                         index: index,
                         isDragging: draggingItem?.id == device.id,
-                        isHovered: hoveredIndex == index && draggingItem?.id != device.id
+                        isHovered: hoveredIndex == index && draggingItem?.id != device.id,
+                        showDivider: index < devices.count - 1
                     )
                     .offset(y: offsetForItem(device: device, index: index))
                     .zIndex(draggingItem?.id == device.id ? 1 : 0)
@@ -30,7 +32,6 @@ struct DraggableDeviceList: View {
                                 }
                                 dragOffset = value.translation
 
-                                // 计算悬停位置
                                 let currentIndex = devices.firstIndex(where: { $0.id == device.id }) ?? index
                                 let targetIndex = calculateTargetIndex(
                                     draggedIndex: currentIndex,
@@ -40,13 +41,12 @@ struct DraggableDeviceList: View {
                                 hoveredIndex = targetIndex
                             }
                             .onEnded { _ in
-                                // 执行最终排序
                                 if let draggingItem = draggingItem,
                                    let currentIndex = devices.firstIndex(where: { $0.id == draggingItem.id }),
                                    let targetIndex = hoveredIndex,
                                    currentIndex != targetIndex {
 
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
                                         devices.move(
                                             fromOffsets: IndexSet(integer: currentIndex),
                                             toOffset: targetIndex > currentIndex ? targetIndex + 1 : targetIndex
@@ -54,12 +54,11 @@ struct DraggableDeviceList: View {
                                     }
                                 }
 
-                                // 重置状态
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                                     dragOffset = .zero
                                 }
 
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                                     draggingItem = nil
                                     hoveredIndex = nil
                                     onReorder?()
@@ -69,7 +68,7 @@ struct DraggableDeviceList: View {
                 }
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
     }
 
     private func offsetForItem(device: DeviceItem, index: Int) -> CGFloat {
@@ -82,9 +81,6 @@ struct DraggableDeviceList: View {
         if let draggedItem = draggingItem,
            let hoveredIdx = hoveredIndex,
            let draggedIdx = devices.firstIndex(where: { $0.id == draggedItem.id }) {
-
-            let rowHeight: CGFloat = 32
-
             if draggedIdx < hoveredIdx {
                 // 向下拖拽：draggedIdx 到 hoveredIdx 之间的项目向上移动
                 if index > draggedIdx && index <= hoveredIdx {
@@ -102,7 +98,6 @@ struct DraggableDeviceList: View {
     }
 
     private func calculateTargetIndex(draggedIndex: Int, translation: CGSize) -> Int {
-        let rowHeight: CGFloat = 32
         let offset = translation.height
         let steps = Int(round(offset / rowHeight))
         let targetIndex = draggedIndex + steps
@@ -110,16 +105,16 @@ struct DraggableDeviceList: View {
     }
 
     private var emptyView: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "speaker.slash")
-                .font(.largeTitle)
-                .foregroundColor(.secondary)
-
-            Text("未找到设备")
-                .foregroundColor(.secondary)
+        VStack(spacing: 6) {
+            Image(systemName: "sparkles")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+            Text("暂无可用设备")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
+        .frame(maxWidth: .infinity, minHeight: 120)
+        .padding(.vertical, 12)
     }
 }
 
@@ -130,64 +125,83 @@ struct DeviceRow: View {
     let index: Int
     let isDragging: Bool
     let isHovered: Bool
+    let showDivider: Bool
     @State private var isMouseHovering = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            // 拖拽把手
-            Image(systemName: "line.3.horizontal")
-                .foregroundColor(isMouseHovering || isDragging ? .primary : .secondary)
-                .font(.caption2)
+        HStack(spacing: 14) {
+            handle
 
-            // 优先级编号
-            ZStack {
-                Circle()
-                    .fill(priorityColor)
-                    .frame(width: 20, height: 20)
+            Text(device.name)
+                .font(.body.weight(.semibold))
+                .lineLimit(1)
 
-                Text("\(index + 1)")
-                    .font(.caption2)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.white)
-            }
+            Spacer(minLength: 12)
 
-            // 设备名称
-            HStack(spacing: 5) {
-                Text(device.name)
-                    .font(.caption)
-                    .lineLimit(1)
-
-                if device.isCurrentDefault {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                        .font(.caption2)
-                        .help("当前默认设备")
-                }
-            }
-
-            Spacer()
+            PriorityBadge(number: index + 1, isDefault: device.isCurrentDefault)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 5)
-                .fill(
-                    isDragging ? Color.blue.opacity(0.1) :
-                    (isHovered ? Color.blue.opacity(0.05) :
-                    (isMouseHovering ? Color.gray.opacity(0.08) : Color.clear))
-                )
-        )
-        .shadow(color: isDragging ? Color.black.opacity(0.2) : Color.clear, radius: 8, x: 0, y: 4)
+        .frame(height: 52)
+        .padding(.horizontal, 12)
+        .background(rowBackgroundColor)
+        .overlay(alignment: .bottom) {
+            if showDivider {
+                Rectangle()
+                    .fill(Color.white.opacity(0.04))
+                    .frame(height: 1)
+                    .padding(.leading, 56)
+            }
+        }
+        .contentShape(Rectangle())
         .onHover { hovering in
             isMouseHovering = hovering
         }
     }
 
-    private var priorityColor: Color {
-        if device.priority != nil {
-            return Color.blue
+    private var rowBackgroundColor: Color {
+        if isDragging {
+            return Color.white.opacity(0.08)
+        } else if isHovered {
+            return Color.blue.opacity(0.05)
+        } else if isMouseHovering {
+            return Color.white.opacity(0.02)
         }
-        return Color.gray.opacity(0.5)
+        return Color.clear
+    }
+
+    private var handle: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .strokeBorder(Color.white.opacity(isActive ? 0.25 : 0.08), lineWidth: 1)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isActive ? Color.white.opacity(0.12) : Color.clear)
+            )
+            .frame(width: 30, height: 30)
+            .overlay(
+                Image(systemName: "line.3.horizontal")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .opacity(isActive ? 0.9 : 0.25)
+            )
+    }
+
+    private var isActive: Bool {
+        isMouseHovering || isDragging
+    }
+}
+
+struct PriorityBadge: View {
+    let number: Int
+    let isDefault: Bool
+
+    var body: some View {
+        Circle()
+            .fill(isDefault ? Color.green.opacity(0.2) : Color.white.opacity(0.08))
+            .frame(width: 30, height: 30)
+            .overlay(
+                Text("#\(number)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(isDefault ? Color.green : Color.secondary)
+            )
     }
 }
 

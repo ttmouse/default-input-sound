@@ -62,27 +62,19 @@ struct MainView: View {
     }
 
     private var footerLink: some View {
-        HStack {
+        HStack(spacing: 10) {
             Spacer()
-            Link(destination: twitterURL) {
-                HStack(spacing: 6) {
-                    Image(systemName: "link")
-                    Text("@ttmouse")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(Color.white.opacity(0.03))
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.white.opacity(0.04))
-                        )
-                )
-            }
-            .buttonStyle(.plain)
+            FooterLink(
+                title: "@ttmouse",
+                icon: "link",
+                url: twitterURL
+            )
+
+            FooterLink(
+                title: "GitHub",
+                icon: "chevron.left.slash.chevron.right",
+                url: URL(string: "https://github.com/ttmouse/default-input-sound")!
+            )
         }
         .padding(.top, 4)
     }
@@ -180,6 +172,34 @@ struct SettingsCard<Content: View>: View {
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+struct FooterLink: View {
+    let title: String
+    let icon: String
+    let url: URL
+
+    var body: some View {
+        Link(destination: url) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                Text(title)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(Color.white.opacity(0.03))
+                    .overlay(
+                        Capsule()
+                            .stroke(Color.white.opacity(0.04))
+                    )
+            )
+        }
+        .buttonStyle(.plain)
     }
 }
 
